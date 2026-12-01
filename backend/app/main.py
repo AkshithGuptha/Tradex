@@ -7,7 +7,7 @@ from fastapi import FastAPI,File,HTTPException,UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel,Field
 app=FastAPI(title='Tradex API',version='1.0.0',description='Simulation-only RL trading research API')
-app.add_middleware(CORSMiddleware,allow_origins=['http://localhost:5173','http://127.0.0.1:5173'],allow_credentials=True,allow_methods=['*'],allow_headers=['*'])
+app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_credentials=False,allow_methods=['*'],allow_headers=['*'])
 DATA_PATH=Path(__file__).resolve().parent/'sample_market.csv';market_df=None;agent=None;last_result=None;trade_log=[]
 def sample_data(n=320,seed=23):
  rng=np.random.default_rng(seed);dates=pd.bdate_range(end=pd.Timestamp.today().normalize(),periods=n);ret=rng.normal(.00035,.012,n);ret[65:105]+=.001;ret[170:215]-=.0006;close=100*np.exp(np.cumsum(ret));op=np.r_[close[0],close[:-1]]*(1+rng.normal(0,.002,n));hi=np.maximum(op,close)*(1+rng.uniform(0,.009,n));lo=np.minimum(op,close)*(1-rng.uniform(0,.009,n));vol=rng.integers(500000,3000000,n);return pd.DataFrame({'date':dates,'open':op,'high':hi,'low':lo,'close':close,'volume':vol})
