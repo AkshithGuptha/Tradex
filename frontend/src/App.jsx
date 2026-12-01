@@ -139,6 +139,12 @@ function PortfolioTooltip({ active, payload, label, currency }) {
 }
 
 export default function App() {
+  const [positions, setPositions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tradex.positions.v1') || '{}') || {} } catch { return {} }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('tradex.positions.v1', JSON.stringify(positions)) } catch {}
+  }, [positions])
   const [stocks, setStocks] = useState(DEFAULT_CATALOG)
   const [savedModels, setSavedModels] = useState([])
   const [selectedSymbol, setSelectedSymbol] = useState('RELIANCE.NS')
@@ -434,6 +440,12 @@ export default function App() {
     modelResult && modelResult.symbol === selectedSymbol ? modelResult : null
   const testMetrics = activeModel?.test_metrics || null
   const primarySignal = activeModel?.signals?.primary_signal || null
+  const position = positions[selectedSymbol] || { invested: '', price: '', quantity: '' }
+  const updatePosition = (patch) => setPositions(prev => ({ ...prev, [selectedSymbol]: { ...position, ...patch } }))
+  const positionSignal = position.invested === 'yes' ? activeModel?.signals?.signal_if_long : position.invested === 'no' ? activeModel?.signals?.signal_if_flat : null
+  const positionCost = Number(position.price) * Number(position.quantity)
+  const validPosition = position.invested === 'yes' && Number(position.price) > 0 && Number(position.quantity) > 0 && Number.isFinite(positionCost)
+  const positionMark = marketData?.symbol === selectedSymbol && Number(marketData.latest_close) > 0 ? Number(marketData.latest_close) : null
   const trades = activeModel?.trades || []
   const equityCurve = activeModel?.equity_curve || []
 
@@ -759,6 +771,24 @@ export default function App() {
                 <div className="signal-box" key={label}><span>{label}</span><strong className={`side-pill ${signal?.toLowerCase() || ''}`}>{signal || 'Not available'}</strong></div>
               ))}
             </div>
+          </section>
+
+          <section className="card" style={{ padding: 18, marginBottom: 16 }}>
+            <div className="section-title"><div><span className="section-kicker">PERSONAL PORTFOLIO · MANUAL ENTRY</span><h2>My Position — {selectedSymbol}</h2></div></div>
+            <p>Do you currently own this stock?</p>
+            <div style={{display:'flex', flexWrap:'wrap', gap:12, margin:'12px 0'}}>
+              <label><input type="radio" name="ownership" checked={position.invested === 'no'} onChange={() => updatePosition({invested:'no'})}/> No, I hold cash</label>
+              <label><input type="radio" name="ownership" checked={position.invested === 'yes'} onChange={() => updatePosition({invested:'yes'})}/> Yes, I own shares</label>
+            </div>
+            {position.invested === 'yes' && <div className="signal-grid">
+              <label className="signal-box">Average purchase price ({currency})<input style={{width:'100%', padding:8, color:'inherit', background:'#101827', border:'1px solid #39465c', borderRadius:6}} type="number" min="0" step="any" value={position.price} onChange={e => updatePosition({price:e.target.value})}/></label>
+              <label className="signal-box">Quantity of shares<input style={{width:'100%', padding:8, color:'inherit', background:'#101827', border:'1px solid #39465c', borderRadius:6}} type="number" min="0" step="any" value={position.quantity} onChange={e => updatePosition({quantity:e.target.value})}/></label>
+              <div className="signal-box"><span>Invested amount</span><strong>{validPosition ? formatMoney(positionCost,currency) : '—'}</strong></div>
+              <div className="signal-box"><span>Estimated unrealized P&L (adjusted daily close)</span><strong>{validPosition && positionMark !== null ? formatMoney(positionMark * Number(position.quantity) - positionCost,currency) + ' (' + formatPct((positionMark / Number(position.price)-1)*100) + ')' : '—'}</strong></div>
+            </div>}
+            <div className="signal-box" style={{marginTop:12}}><span>YOUR POSITION-SPECIFIC RL SIGNAL</span><strong className={`side-pill ${positionSignal?.toLowerCase() || ''}`}>{positionSignal || 'Not available'}</strong><small>{!position.invested ? 'Select your ownership status.' : !positionSignal ? 'Train the model to generate a policy.' : `Policy as of ${activeModel.data_as_of}. Purchase price and quantity are used for P&L only, not policy inference.`}</small></div>
+            <small>Saved in this browser only. No brokerage connection or live orders. Estimated P&L excludes fees and may differ from broker values.</small>
+            <div style={{marginTop:12}}><strong>My portfolio</strong>{Object.entries(positions).filter(([,p])=>p.invested==='yes').length === 0 ? <p>No holdings recorded.</p> : <div className="saved-list">{Object.entries(positions).filter(([,p])=>p.invested==='yes').map(([symbol,p])=><button key={symbol} className="saved-pill" onClick={()=>selectStock(symbol)}><span>{symbol}</span><small>{p.quantity || '—'} shares @ {p.price || '—'}</small></button>)}</div>}</div>
           </section>
 
           {marketError && (
