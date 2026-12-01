@@ -1,44 +1,43 @@
-# Tradex — Reinforcement Learning for Stock Market Analysis
+# Tradex — Reinforcement Learning Stock Market Research Lab
 
-Tradex is an educational AI-powered stock market research platform that uses reinforcement learning (RL) to learn trading strategies from historical market data and generate simulated BUY, HOLD and SELL signals.
+Tradex is an educational, simulation-only stock market research platform that trains a **Tabular Q-Learning** reinforcement learning agent on genuine historical daily OHLCV market data from Yahoo Finance and evaluates trading policies (`BUY`, `HOLD`, `SELL`) on a strictly chronological unseen test split.
 
-## Features
+> **Disclaimer:** Tradex is for educational research and simulated backtesting only. It does not provide financial advice, place live orders, or connect to a brokerage. Historical performance does not guarantee future returns.
 
-- Dynamic historical daily market data through Yahoo Finance.
-- Support for Indian and international stock tickers, including RELIANCE.NS, TCS.NS and AAPL.
-- Automatic reward-based agent training over 180 episodes.
-- Chronological 70% training and 30% held-out testing.
-- Transaction-cost-aware backtesting and buy-and-hold benchmark comparison.
-- Interactive dashboard displaying trading signals, cumulative equity, returns, annualized volatility, Sharpe ratio and maximum drawdown.
+## Key Features
 
-## How it works
+- **Real Market Data (`yfinance`)**: Fetches genuine 5-year daily adjusted OHLCV history from Yahoo Finance with disk caching (6-hour TTL), refresh controls, source attribution, and explicit error handling for invalid tickers or provider failures (no silent synthetic fallback).
+- **Indian NSE & US Equity Support**: Searchable stock dropdown covering `RELIANCE.NS`, `TCS.NS`, `INFY.NS`, `HDFCBANK.NS`, `SBIN.NS`, `AAPL`, `MSFT`, `NVDA`, and `TSLA`, plus custom ticker input.
+- **Pure Reinforcement Learning**: Uses a risk-adjusted tabular Q-learning agent exclusively (no supervised forecasting models).
+  - **Causal 270-State Space**: SMA(10/30) trend regime, 5-day momentum quintiles, 14-day RSI zone, 10-day volatility tertiles (fit strictly on training data), and current position (`FLAT` / `LONG`).
+  - **Action Space**: `BUY`, `HOLD`, `SELL` executed at next-day open (`t+1`) with configurable transaction costs (`bps`).
+  - **Chronological 70% / 15% / 15% Split**: Trains on the earliest 70%, tunes hyperparameters on the middle 15% validation slice, and evaluates once on the final 15% unseen test slice.
+- **Model Persistence & Async Jobs**: Saves trained models locally under `backend/models/`, reloads saved policies automatically, detects newer market bars for retraining, and executes training asynchronously with live episode progress, duplicate-request protection, and cancellation.
+- **Interactive Quant Dashboard**: Restored dark workspace with `Overview`, `Training & RL Lab`, `Trade History` (with CSV export), and `Risk Analysis` tabs.
 
-Historical market data → Feature extraction → RL training → Trading signals → Held-out backtesting → Interactive dashboard
+## Architecture
 
-The agent observes market trend, momentum, volatility and portfolio position, then learns a policy for choosing between cash and long exposure. The current implementation uses tabular Q-learning, a reinforcement learning algorithm, rather than supervised learning or deep learning. Signals represent simulated trading decisions, not exact future price forecasts.
+- **Frontend**: React 18, Vite, Recharts, Lucide Icons (`frontend/src/App.jsx`, `frontend/src/styles.css`)
+- **Backend**: FastAPI, pandas, NumPy, yfinance (`backend/app/main.py`, `backend/app/market_data.py`, `backend/app/rl_engine.py`)
 
-## Technology stack
+## Local Setup
 
-- Frontend: React, Vite, Recharts
-- Backend: Python, FastAPI, pandas, NumPy
-- Market data: yfinance / Yahoo Finance
-- Artificial intelligence: Reinforcement learning
-
-## Local setup
-
-### Backend
+### 1. Backend
 
 ```bash
 cd backend
 python -m venv .venv
-# Activate the virtual environment for your operating system
+# Windows:
+.venv\Scripts\activate
+# macOS/Linux:
+# source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-API documentation: http://localhost:8000/docs
+API docs: http://localhost:8000/docs
 
-### Frontend
+### 2. Frontend
 
 ```bash
 cd frontend
@@ -46,25 +45,18 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Set VITE_API_URL to your backend URL if needed.
+Open http://localhost:5173. Configure `VITE_API_URL` in `frontend/.env` if running the backend on a non-default host/port (defaults to `http://localhost:8000`).
 
-## Usage
-
-Enter a stock ticker and select **Train and analyse**. The application requests historical prices, trains the RL agent and displays the held-out evaluation. Results are cached in memory for the current day.
-
-## Main API endpoints
+## API Endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | /api/health | Backend health |
-| GET | /api/research/{symbol} | Historical data, RL training, signals and evaluation |
-
-Legacy synthetic-data simulation endpoints remain in the backend but are not the primary dashboard workflow.
-
-## Development status
-
-Dynamic data retrieval, training and dashboard integration are implemented in source code. Live deployment, actual training execution, runtime verification and persistent model storage are pending. No profitability or accuracy claims have been verified.
-
-## Disclaimer
-
-Tradex is for educational research and simulated trading only. Historical performance does not guarantee future returns. No broker integration or real trade execution is supported.
+| `GET` | `/api/health` | Backend health, active jobs, and saved model count |
+| `GET` | `/api/stocks` | Curated NSE & US ticker catalog with saved-model status |
+| `GET` | `/api/market/{symbol}` | Historical Yahoo Finance OHLCV bars, metadata, and saved model |
+| `GET` | `/api/models` | List locally persisted trained models |
+| `GET` | `/api/models/{symbol}` | Load a saved trained model for a symbol |
+| `POST` | `/api/train` | Start an asynchronous RL training job (deduplicated per symbol) |
+| `GET` | `/api/train/{job_id}` | Poll live episode progress and evaluation results |
+| `POST` | `/api/train/{job_id}/cancel` | Cancel an in-progress training job |
+| `GET` | `/api/research/{symbol}` | Return fresh saved model or train and evaluate synchronously |
