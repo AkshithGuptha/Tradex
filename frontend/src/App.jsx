@@ -751,6 +751,16 @@ export default function App() {
             </div>
           </section>
 
+          <section className="card" style={{ padding: 18, marginBottom: 16 }}>
+            <div className="section-title"><div><span className="section-kicker">LATEST COMPLETED DAILY BAR · RL POLICY</span><h2>BUY / HOLD / SELL Signals</h2></div></div>
+            <p>{activeModel?.signals ? `Model data as of ${activeModel.data_as_of} · simulated policy, not a live trade instruction` : isTraining ? 'Training in progress — signals will appear when evaluation completes.' : 'No trained policy for this stock. Select Train RL Model to generate signals.'}</p>
+            <div className="signal-grid">
+              {[['If holding cash', activeModel?.signals?.signal_if_flat], ['If invested', activeModel?.signals?.signal_if_long]].map(([label, signal]) => (
+                <div className="signal-box" key={label}><span>{label}</span><strong className={`side-pill ${signal?.toLowerCase() || ''}`}>{signal || 'Not available'}</strong></div>
+              ))}
+            </div>
+          </section>
+
           {marketError && (
             <div className="alert-banner error" role="alert">
               <div className="alert-banner-left">
