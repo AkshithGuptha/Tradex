@@ -81,3 +81,67 @@ def backtest(req:BacktestRequest):
 def trades():return {'trades':trade_log,'count':len(trade_log)}
 @app.get('/api/portfolio')
 def portfolio():return {'ready':False,'message':'Run a backtest to generate analytics'} if last_result is None else {'ready':True,**last_result}
+
+from functools import lru_cache
+import yfinance as yf
+
+@lru_cache(maxsize=32)
+def research(symbol, day):
+    raw = yf.download(symbol, period="5y", interval="1d", auto_adjust=True, progress=False, threads=False)
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw.columns = raw.columns.get_level_values(0)
+    raw = raw.reset_index()
+    raw.columns = raw.columns.str.lower()
+    d = raw[['date','open','high','low','close','volume']].dropna().sort_values('date').reset_index(drop=True)
+    d = d[d.date.dt.date < pd.Timestamp.now(tz='UTC').date()].reset_index(drop=True)
+    if len(d)<250 or (d[['open','close']]<=0).any().any():
+        raise ValueError("Insufficient valid historical prices")
+    d['momentum']=d.close.pct_change(5)
+    d['trend']=(d.close.rolling(5).mean()>d.close.rolling(20).mean()).astype(int)
+    d['volatility']=d.close.pct_change().rolling(10).std()
+    d=d.iloc[20:].reset_index(drop=True)
+    cut=int(len(d)*.7)
+    bounds=d.volatility.iloc[:cut].quantile([.33,.66]).to_numpy()
+    states=list(zip(d.trend, np.digitize(d.momentum,[-.025,-.005,.005,.025]),np.digitize(d.volatility,bounds)))
+    q=np.zeros((2,5,3,2,2))
+    rng=np.random.default_rng(42)
+    cost=.0005
+    def step(i,pos,target):
+        overnight=float(d.open.iloc[i+1]/d.close.iloc[i]-1)
+        intraday=float(d.close.iloc[i+1]/d.open.iloc[i+1]-1)
+        return (1+pos*overnight)*(1-cost*abs(target-pos))*(1+target*intraday)-1
+    for episode in range(180):
+        pos=0
+        for i in range(cut-1):
+            s=(*states[i],pos)
+            a=int(rng.integers(2)) if rng.random()<max(.05,.99**episode) else int(np.argmax(q[s]))
+            reward=step(i,pos,a)
+            future=0 if i==cut-2 else float(q[(*states[i+1],a)].max())
+            q[(*s,a)]+=.1*(reward+.95*future-q[(*s,a)])
+            pos=a
+    equity=benchmark=10000.
+    pos=0
+    curve=[{'date':str(d.date.iloc[cut-1].date()),'equity':equity,'benchmark':benchmark}]
+    returns=[]
+    for i in range(cut-1,len(d)-1):
+        a=int(np.argmax(q[(*states[i],pos)]))
+        r=step(i,pos,a)
+        equity*=1+r
+        benchmark*=1+step(i,int(i!=cut-1),1)
+        returns.append(r)
+        pos=a
+        curve.append({'date':str(d.date.iloc[i+1].date()),'equity':round(equity,2),'benchmark':round(benchmark,2)})
+    metrics=calc_metrics([x['equity'] for x in curve],returns,[])
+    metrics.pop('win_rate',None)
+    metrics['benchmark_return']=round((benchmark/10000-1)*100,2)
+    return {'symbol':symbol,'source':'Yahoo Finance historical daily adjusted prices','training_rows':cut,'test_rows':len(d)-cut,'train_end':str(d.date.iloc[cut-1].date()),'test_start':str(d.date.iloc[cut].date()),'as_of':str(d.date.iloc[-1].date()),'close':float(d.close.iloc[-1]),'target_position':'LONG' if np.argmax(q[(*states[-1],0)]) else 'CASH','signal_if_flat':'BUY' if np.argmax(q[(*states[-1],0)]) else 'HOLD','signal_if_long':'HOLD' if np.argmax(q[(*states[-1],1)]) else 'SELL','metrics':metrics,'equity_curve':curve,'episodes':180}
+
+@app.get('/api/research/{symbol}')
+def run_research(symbol:str):
+    import re
+    if not re.fullmatch(r'[A-Z0-9.^=-]{1,20}',symbol.upper()):
+        raise HTTPException(400,'Invalid ticker')
+    try:
+        return research(symbol.upper(),str(pd.Timestamp.now(tz='UTC').date()))
+    except Exception as e:
+        raise HTTPException(503,'Historical data or training unavailable: '+str(e)) from e
