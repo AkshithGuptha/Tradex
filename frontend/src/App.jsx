@@ -816,6 +816,8 @@ export default function App() {
             </div>
           </section>
 
+          {tab === 'Overview' && (
+            <>
           <section className="card" style={{ padding: 18, marginBottom: 16 }}>
             <div className="section-title"><div><span className="section-kicker">LATEST COMPLETED DAILY BAR · RL POLICY</span><h2>BUY / HOLD / SELL Signals</h2></div></div>
             <p>{activeModel?.signals ? `Model data as of ${activeModel.data_as_of}${activeModel.retrain_recommended ? ' · STALE — retrain for current signals' : ''} · simulated policy, not a live trade instruction` : isTraining ? 'Training in progress — signals will appear when evaluation completes.' : 'No trained policy for this stock. Select Train RL Model to generate signals.'}</p>
@@ -844,6 +846,9 @@ export default function App() {
             <small>Saved in this browser only. No brokerage connection or live orders. Estimated P&L excludes fees and may differ from broker values.</small>
             <div style={{marginTop:12}}><strong>My portfolio</strong>{Object.entries(positions).filter(([,p])=>p.invested==='yes').length === 0 ? <p>No holdings recorded.</p> : <div className="saved-list">{Object.entries(positions).filter(([,p])=>p.invested==='yes').map(([symbol,p])=><button key={symbol} className="saved-pill" onClick={()=>selectStock(symbol)}><span>{symbol}</span><small>{p.quantity || '—'} shares @ {p.price || '—'}</small></button>)}</div>}</div>
           </section>
+
+            </>
+          )}
 
           {marketError && (
             <div className="alert-banner error" role="alert">
