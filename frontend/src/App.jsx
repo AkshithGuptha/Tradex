@@ -90,7 +90,6 @@ function formatTimestamp(iso) {
   })
 }
 
-// Historical rolling-path scenarios, not an RL price forecast.
 function RecoveryEstimate({bars, mark, entry, asOf, currency}) {
   const [targetPct,setTargetPct] = useState(5)
   const estimate = useMemo(() => {
