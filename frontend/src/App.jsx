@@ -51,6 +51,13 @@ const DEFAULT_CATALOG = [
   { symbol: 'TSLA', name: 'Tesla, Inc.', market: 'US (NASDAQ)', currency: 'USD' },
 ]
 
+function readCachedModel(symbol) {
+  try { const m = JSON.parse(localStorage.getItem('tradex.model.v1.' + symbol) || 'null'); return m?.symbol === symbol && m.signals && m.test_metrics ? m : null } catch { return null }
+}
+function cacheModel(model) {
+  if (!model?.symbol || !model.signals || !model.test_metrics) return
+  try { localStorage.setItem('tradex.model.v1.' + model.symbol, JSON.stringify(model)) } catch {}
+}
 function formatMoney(value, currency = 'USD') {
   const num = Number(value ?? 0)
   try {
@@ -275,9 +282,11 @@ export default function App() {
         setMarketData(data)
         setApiState('online')
         if (data.saved_model) {
+          cacheModel(data.saved_model)
           setModelResult(data.saved_model)
         } else {
-          setModelResult(null)
+          const cached = readCachedModel(symbol)
+          setModelResult(cached ? {...cached, model_status:'browser cached', retrain_recommended:cached.data_as_of < data.as_of} : null)
         }
         if (refresh) {
           notify(`Fetched latest Yahoo Finance bars for ${data.symbol}`)
@@ -389,6 +398,7 @@ export default function App() {
           if (job.status === 'completed') {
             stopPolling()
             if (job.result) {
+              cacheModel(job.result)
               setModelResult(job.result)
             }
             loadCatalog()
@@ -402,7 +412,8 @@ export default function App() {
           }
         } catch (err) {
           stopPolling()
-          setTrainingError(err.message || 'Lost connection while polling training status')
+          setTrainingJob(prev => prev ? {...prev,status:'failed'} : null)
+          setTrainingError(err.message || 'Lost connection while polling training status; retry training')
         }
       }, 450)
     } catch (err) {
@@ -774,7 +785,7 @@ export default function App() {
                   <span>{marketData.from_cache ? 'Cache hit' : 'Fresh download'}</span>
                   {activeModel && (
                     <span>
-                      Model: {activeModel.model_status === 'loaded' ? 'Loaded from disk' : 'Trained'} (
+                      Model: {activeModel.model_status === 'browser cached' ? 'Browser cached' : activeModel.model_status === 'loaded' ? 'Loaded from disk' : 'Trained'} (
                       {activeModel.execution_time_sec}s)
                     </span>
                   )}
@@ -807,7 +818,7 @@ export default function App() {
 
           <section className="card" style={{ padding: 18, marginBottom: 16 }}>
             <div className="section-title"><div><span className="section-kicker">LATEST COMPLETED DAILY BAR · RL POLICY</span><h2>BUY / HOLD / SELL Signals</h2></div></div>
-            <p>{activeModel?.signals ? `Model data as of ${activeModel.data_as_of} · simulated policy, not a live trade instruction` : isTraining ? 'Training in progress — signals will appear when evaluation completes.' : 'No trained policy for this stock. Select Train RL Model to generate signals.'}</p>
+            <p>{activeModel?.signals ? `Model data as of ${activeModel.data_as_of}${activeModel.retrain_recommended ? ' · STALE — retrain for current signals' : ''} · simulated policy, not a live trade instruction` : isTraining ? 'Training in progress — signals will appear when evaluation completes.' : 'No trained policy for this stock. Select Train RL Model to generate signals.'}</p>
             <div className="signal-grid">
               {[['If holding cash', activeModel?.signals?.signal_if_flat], ['If invested', activeModel?.signals?.signal_if_long]].map(([label, signal]) => (
                 <div className="signal-box" key={label}><span>{label}</span><strong className={`side-pill ${signal?.toLowerCase() || ''}`}>{signal || 'Not available'}</strong></div>
