@@ -90,6 +90,52 @@ function formatTimestamp(iso) {
   })
 }
 
+// Historical rolling-path scenarios, not an RL price forecast.
+function RecoveryEstimate({bars, mark, entry, asOf, currency}) {
+  const [targetPct,setTargetPct] = useState(5)
+  const estimate = useMemo(() => {
+    const closes = bars.map(b => Number(b.close)).filter(v => Number.isFinite(v) && v > 0)
+    const horizon = 180
+    const targets = [entry, entry * (1 + targetPct / 100)]
+    if (!(mark > 0 && entry > 0) || closes.length < 360) return null
+    const paths = closes.length - horizon
+    return targets.map(target => {
+      if (mark >= target) return {target, reached:true}
+      const hits = []
+      for (let i=0;i<paths;i++) {
+        let hit = Infinity
+        for(let d=1;d<=horizon;d++) {
+          if(mark * closes[i+d]/closes[i] >= target) {hit=d;break}
+        }
+        hits.push(hit)
+      }
+      const probability = days => hits.filter(h=>h<=days).length / paths
+      const sorted = hits.slice().sort((a,b)=>a-b)
+      const median = sorted[Math.ceil(paths/2)-1]
+      return {target, reached:false, probabilities:[30,90,180].map(probability), median, paths}
+    })
+  },[bars,mark,entry,targetPct])
+  function dateAfter(days) {
+    const date = new Date(asOf + 'T12:00:00Z')
+    if (!Number.isFinite(date.getTime()) || !Number.isFinite(days)) return 'No reliable date available'
+    while(days>0) {date.setUTCDate(date.getUTCDate()+1); if(date.getUTCDay()!==0 && date.getUTCDay()!==6) days--}
+    return date.toISOString().slice(0,10)
+  }
+  return <div style={{marginTop:16}}>
+    <div className="section-title"><div><span className="section-kicker">HISTORICAL SCENARIOS · NOT A GUARANTEE</span><h2>Investment Recovery Analysis</h2></div></div>
+    <label>Profit target <select value={targetPct} onChange={e=>setTargetPct(Number(e.target.value))} style={{background:'#101827',color:'inherit',padding:8}}>{[5,10,20].map(p=><option key={p} value={p}>{p}%</option>)}</select></label>
+    <div className="signal-grid" style={{marginTop:12}}>
+      {estimate ? estimate.map((e,i)=><div className="signal-box" key={i}>
+        <span>{i===0?'BREAK-EVEN':'PROFIT TARGET'} · {formatMoney(e.target,currency)}</span>
+        <small>Additional growth needed: {Math.max(0,(e.target/mark-1)*100).toFixed(2)}%</small>
+        <strong>{e.reached?'Already reached':dateAfter(e.median)}</strong>
+        {!e.reached && <><small>Historical target-hit frequency:</small>{[30,90,180].map((d,j)=><small key={d}>{d} trading sessions: {(e.probabilities[j]*100).toFixed(1)}%</small>)}<small>{Number.isFinite(e.median)?'Median first-hit time across all historical scenarios.':'Fewer than half of historical scenarios reached the target within 180 sessions.'}</small><small>{e.paths} overlapping historical windows; not independent trials.</small></>}
+      </div>) : <div className="signal-box">No reliable estimate available. More historical data is required.</div>}
+    </div>
+    <small>As of {asOf}. Dates approximate weekdays, excluding weekends but not exchange holidays. Historical frequencies are not calibrated future probabilities. Adjusted prices may differ from broker prices. A loss is not a reason to automatically HOLD; the RL policy remains separate.</small>
+  </div>
+}
+
 function MetricCard({ label, value, delta, icon: Icon, tone = 'blue', note }) {
   const isNeg = typeof delta === 'number' ? delta < 0 : String(delta || '').startsWith('-')
   const deltaText =
@@ -139,6 +185,12 @@ function PortfolioTooltip({ active, payload, label, currency }) {
 }
 
 export default function App() {
+  const [positions, setPositions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tradex.positions.v1') || '{}') || {} } catch { return {} }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('tradex.positions.v1', JSON.stringify(positions)) } catch {}
+  }, [positions])
   const [stocks, setStocks] = useState(DEFAULT_CATALOG)
   const [savedModels, setSavedModels] = useState([])
   const [selectedSymbol, setSelectedSymbol] = useState('RELIANCE.NS')
@@ -431,6 +483,12 @@ export default function App() {
     modelResult && modelResult.symbol === selectedSymbol ? modelResult : null
   const testMetrics = activeModel?.test_metrics || null
   const primarySignal = activeModel?.signals?.primary_signal || null
+  const position = positions[selectedSymbol] || { invested: '', price: '', quantity: '' }
+  const updatePosition = (patch) => setPositions(prev => ({ ...prev, [selectedSymbol]: { ...position, ...patch } }))
+  const positionSignal = position.invested === 'yes' ? activeModel?.signals?.signal_if_long : position.invested === 'no' ? activeModel?.signals?.signal_if_flat : null
+  const positionCost = Number(position.price) * Number(position.quantity)
+  const validPosition = position.invested === 'yes' && Number(position.price) > 0 && Number(position.quantity) > 0 && Number.isFinite(positionCost)
+  const positionMark = marketData?.symbol === selectedSymbol && Number(marketData.latest_close) > 0 ? Number(marketData.latest_close) : null
   const trades = activeModel?.trades || []
   const equityCurve = activeModel?.equity_curve || []
 
@@ -746,6 +804,35 @@ export default function App() {
                 </button>
               )}
             </div>
+          </section>
+
+          <section className="card" style={{ padding: 18, marginBottom: 16 }}>
+            <div className="section-title"><div><span className="section-kicker">LATEST COMPLETED DAILY BAR · RL POLICY</span><h2>BUY / HOLD / SELL Signals</h2></div></div>
+            <p>{activeModel?.signals ? `Model data as of ${activeModel.data_as_of} · simulated policy, not a live trade instruction` : isTraining ? 'Training in progress — signals will appear when evaluation completes.' : 'No trained policy for this stock. Select Train RL Model to generate signals.'}</p>
+            <div className="signal-grid">
+              {[['If holding cash', activeModel?.signals?.signal_if_flat], ['If invested', activeModel?.signals?.signal_if_long]].map(([label, signal]) => (
+                <div className="signal-box" key={label}><span>{label}</span><strong className={`side-pill ${signal?.toLowerCase() || ''}`}>{signal || 'Not available'}</strong></div>
+              ))}
+            </div>
+          </section>
+
+          <section className="card" style={{ padding: 18, marginBottom: 16 }}>
+            <div className="section-title"><div><span className="section-kicker">PERSONAL PORTFOLIO · MANUAL ENTRY</span><h2>My Position — {selectedSymbol}</h2></div></div>
+            <p>Do you currently own this stock?</p>
+            <div style={{display:'flex', flexWrap:'wrap', gap:12, margin:'12px 0'}}>
+              <label><input type="radio" name="ownership" checked={position.invested === 'no'} onChange={() => updatePosition({invested:'no'})}/> No, I hold cash</label>
+              <label><input type="radio" name="ownership" checked={position.invested === 'yes'} onChange={() => updatePosition({invested:'yes'})}/> Yes, I own shares</label>
+            </div>
+            {position.invested === 'yes' && <div className="signal-grid">
+              <label className="signal-box">Average purchase price ({currency})<input style={{width:'100%', padding:8, color:'inherit', background:'#101827', border:'1px solid #39465c', borderRadius:6}} type="number" min="0" step="any" value={position.price} onChange={e => updatePosition({price:e.target.value})}/></label>
+              <label className="signal-box">Quantity of shares<input style={{width:'100%', padding:8, color:'inherit', background:'#101827', border:'1px solid #39465c', borderRadius:6}} type="number" min="0" step="any" value={position.quantity} onChange={e => updatePosition({quantity:e.target.value})}/></label>
+              <div className="signal-box"><span>Invested amount</span><strong>{validPosition ? formatMoney(positionCost,currency) : '—'}</strong></div>
+              <div className="signal-box"><span>Estimated unrealized P&L (adjusted daily close)</span><strong>{validPosition && positionMark !== null ? formatMoney(positionMark * Number(position.quantity) - positionCost,currency) + ' (' + formatPct((positionMark / Number(position.price)-1)*100) + ')' : '—'}</strong></div>
+            </div>}
+            <div className="signal-box" style={{marginTop:12}}><span>YOUR POSITION-SPECIFIC RL SIGNAL</span><strong className={`side-pill ${positionSignal?.toLowerCase() || ''}`}>{positionSignal || 'Not available'}</strong><small>{!position.invested ? 'Select your ownership status.' : !positionSignal ? 'Train the model to generate a policy.' : `Policy as of ${activeModel.data_as_of}. Purchase price and quantity are used for P&L only, not policy inference.`}</small></div>
+            {validPosition && positionMark !== null && <RecoveryEstimate bars={marketData.bars || []} mark={positionMark} entry={Number(position.price)} asOf={marketData.as_of} currency={currency}/>}
+            <small>Saved in this browser only. No brokerage connection or live orders. Estimated P&L excludes fees and may differ from broker values.</small>
+            <div style={{marginTop:12}}><strong>My portfolio</strong>{Object.entries(positions).filter(([,p])=>p.invested==='yes').length === 0 ? <p>No holdings recorded.</p> : <div className="saved-list">{Object.entries(positions).filter(([,p])=>p.invested==='yes').map(([symbol,p])=><button key={symbol} className="saved-pill" onClick={()=>selectStock(symbol)}><span>{symbol}</span><small>{p.quantity || '—'} shares @ {p.price || '—'}</small></button>)}</div>}</div>
           </section>
 
           {marketError && (
