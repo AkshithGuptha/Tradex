@@ -17,11 +17,11 @@ ACTION_HOLD = 0
 ACTION_BUY = 1
 ACTION_SELL = 2
 ACTION_NAMES = {ACTION_HOLD: "HOLD", ACTION_BUY: "BUY", ACTION_SELL: "SELL"}
-N_STATES = 3 * 5 * 3 * 3 * 2  # trend(3) x mom(5) x rsi(3) x vol(3) x pos(2) = 270
+N_STATES = 3 * 5 * 3 * 3 * 2
 
 
 class TrainingCancelledError(Exception):
-    """Raised when a running training job is cancelled by the user."""
+    pass
 
 
 def _model_path(symbol: str) -> Path:
@@ -30,7 +30,6 @@ def _model_path(symbol: str) -> Path:
 
 
 def compute_features(bars: list[dict[str, Any]]) -> pd.DataFrame:
-    """Compute strictly causal technical features from OHLCV bars."""
     df = pd.DataFrame(bars).copy()
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values("date").reset_index(drop=True)
@@ -54,7 +53,6 @@ def compute_features(bars: list[dict[str, Any]]) -> pd.DataFrame:
 
 
 def fit_state_bounds(train_df: pd.DataFrame) -> dict[str, list[float]]:
-    """Fit discretization thresholds strictly on the chronological training split."""
     vol_edges = np.quantile(train_df["vol_10d"].to_numpy(dtype=float), [0.33, 0.66]).tolist()
     mom_edges = np.quantile(train_df["momentum"].to_numpy(dtype=float), [0.20, 0.40, 0.60, 0.80]).tolist()
     for arr in (vol_edges, mom_edges):
@@ -65,7 +63,6 @@ def fit_state_bounds(train_df: pd.DataFrame) -> dict[str, list[float]]:
 
 
 def encode_market_states(df: pd.DataFrame, bounds: dict[str, list[float]]) -> np.ndarray:
-    """Map causal features to discrete market-only state indices (0..134)."""
     sma_ratio = df["sma_ratio"].to_numpy(dtype=float)
     trend = np.where(sma_ratio < -0.005, 0, np.where(sma_ratio > 0.005, 2, 1))
 
@@ -229,7 +226,6 @@ def evaluate_split(
     cost_rate: float,
     initial_cash: float,
 ) -> dict[str, Any]:
-    """Deterministically simulate trading on [start, end) with zero look-ahead."""
     dates = df["date"].dt.strftime("%Y-%m-%d").tolist()
     opens = df["open"].to_numpy(dtype=float)
     closes = df["close"].to_numpy(dtype=float)
@@ -359,7 +355,6 @@ def train_and_evaluate(
     on_progress: Callable[[dict[str, Any]], None] | None = None,
     cancel_event: Event | None = None,
 ) -> dict[str, Any]:
-    """Train tabular Q-learning on 70% train, tune on 15% val, evaluate on 15% test."""
     t0 = time.perf_counter()
     symbol = market_payload["symbol"]
     currency = market_payload.get("currency", "USD")
@@ -578,7 +573,6 @@ def train_and_evaluate(
 
 
 def _public_model_view(artifact: dict[str, Any]) -> dict[str, Any]:
-    """Return full model evaluation view without dumping the raw 270x3 matrix unnecessarily."""
     return {k: v for k, v in artifact.items() if k not in {"q_table", "bounds"}}
 
 

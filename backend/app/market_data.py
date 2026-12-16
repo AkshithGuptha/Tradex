@@ -11,7 +11,7 @@ import pandas as pd
 import yfinance as yf
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache" / "market"
-CACHE_TTL_SECONDS = 6 * 3600  # 6 hours
+CACHE_TTL_SECONDS = 6 * 3600
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9.^=-]{1,20}$")
 
 STOCK_CATALOG: list[dict[str, str]] = [
@@ -29,8 +29,6 @@ _CATALOG_BY_SYMBOL = {item["symbol"]: item for item in STOCK_CATALOG}
 
 
 class MarketDataError(Exception):
-    """Raised when real historical market data cannot be fetched or validated."""
-
     def __init__(self, message: str, status_code: int = 503):
         super().__init__(message)
         self.status_code = status_code
@@ -119,7 +117,6 @@ def _clean_ohlcv(raw: pd.DataFrame, symbol: str) -> pd.DataFrame:
     df["volume"] = df["volume"].fillna(0).astype(int)
     df = df.drop_duplicates(subset=["date"]).reset_index(drop=True)
 
-    # Exclude today's incomplete intraday candle when sufficient completed history exists.
     today_utc = pd.Timestamp.now(tz="UTC").date()
     completed = df[df["date"].dt.date < today_utc].reset_index(drop=True)
     if len(completed) >= 250:
@@ -137,7 +134,6 @@ def _clean_ohlcv(raw: pd.DataFrame, symbol: str) -> pd.DataFrame:
 
 
 def fetch_historical_ohlcv(symbol: str, period: str = "5y", force_refresh: bool = False) -> dict[str, Any]:
-    """Fetch genuine historical daily OHLCV prices from Yahoo Finance with disk caching."""
     sym = normalize_symbol(symbol)
     if not force_refresh:
         cached = _read_cache(sym, period)
@@ -184,7 +180,6 @@ def fetch_historical_ohlcv(symbol: str, period: str = "5y", force_refresh: bool 
     df = _clean_ohlcv(raw, sym)
     meta = infer_stock_meta(sym)
 
-    # Best-effort metadata lookup for custom tickers; never fail if metadata endpoint is throttled.
     if sym not in _CATALOG_BY_SYMBOL:
         try:
             ticker_obj = yf.Ticker(sym)

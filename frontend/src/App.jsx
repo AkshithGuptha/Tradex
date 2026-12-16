@@ -201,7 +201,6 @@ export default function App() {
         setSavedModels(data.saved_models)
       }
     } catch {
-      // Health check handles offline indicator.
     }
   }, [apiFetch])
 
@@ -246,7 +245,6 @@ export default function App() {
     [apiFetch, notify],
   )
 
-  // Initial startup health + catalog + default stock
   useEffect(() => {
     apiFetch('/api/health')
       .then(() => setApiState('online'))
@@ -261,7 +259,6 @@ export default function App() {
     }
   }, [apiFetch, loadCatalog, loadMarket])
 
-  // Close dropdown on outside click or Escape
   useEffect(() => {
     function handleOutside(e) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {

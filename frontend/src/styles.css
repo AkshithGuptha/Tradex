@@ -28,7 +28,6 @@ h1, h2, h3, p { margin: 0; }
 
 .app-shell { min-height: 100vh; }
 
-/* Sidebar */
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -180,7 +179,6 @@ h1, h2, h3, p { margin: 0; }
 .help-card strong { font-size: 11px; color: #c8d4e7; }
 .help-card small { font-size: 10px; line-height: 1.5; color: #7d8ba2; margin-top: 4px; }
 
-/* Main area & Topbar */
 .main-area { margin-left: 248px; min-height: 100vh; }
 .topbar {
   min-height: 68px;
@@ -201,7 +199,6 @@ h1, h2, h3, p { margin: 0; }
 .breadcrumb span { padding: 0 7px; color: #43516a; }
 .breadcrumb b { font-weight: 500; color: #d9e2f1; }
 
-/* Searchable Stock Dropdown & Custom Ticker */
 .stock-picker { position: relative; flex: 1; min-width: 220px; max-width: 340px; }
 .picker-trigger {
   width: 100%;
@@ -329,7 +326,6 @@ h1, h2, h3, p { margin: 0; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Content & Headings */
 .content { max-width: 1500px; margin: 0 auto; padding: 26px 30px 22px; }
 .page-heading {
   display: flex;
@@ -405,7 +401,6 @@ h1 { font: 600 28px 'Space Grotesk', sans-serif; letter-spacing: -0.8px; margin-
 .small { padding: 7px 11px; font-size: 11px; }
 .wide { width: 100%; margin-top: 12px; }
 
-/* Banners (Error, Training Progress, Retrain notice) */
 .alert-banner {
   display: flex;
   align-items: center;
@@ -464,7 +459,6 @@ h1 { font: 600 28px 'Space Grotesk', sans-serif; letter-spacing: -0.8px; margin-
   transition: width 0.25s ease;
 }
 
-/* Cards & Grids */
 .card {
   background: linear-gradient(145deg, #111a29, #0e1624);
   border: 1px solid #202b3d;
@@ -693,7 +687,6 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .risk-foot svg { color: #6a8bca; flex-shrink: 0; }
 
-/* Signal Matrix */
 .signal-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -709,7 +702,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .signal-box span { display: block; font-size: 10px; color: #8393ad; margin-bottom: 6px; }
 .signal-box small { display: block; font: 400 10px 'DM Mono', monospace; color: #72829c; margin-top: 6px; }
 
-/* Lab & Risk Pages */
 .lab-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; margin-bottom: 16px; }
 .lab-panel, .lab-info { padding: 22px; }
 .lab-panel .muted { font-size: 11px; line-height: 1.7; color: #8b99af; margin: -6px 0 18px; }

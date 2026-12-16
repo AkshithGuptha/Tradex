@@ -287,7 +287,6 @@ def research_symbol(
     transaction_cost_bps: float = Query(default=10.0, ge=0.0, le=100.0),
     retrain: bool = Query(default=False),
 ) -> dict[str, Any]:
-    """Convenience endpoint: returns fresh saved model or trains and saves a new RL model."""
     try:
         market_payload = fetch_historical_ohlcv(symbol, period="5y", force_refresh=retrain)
     except MarketDataError as exc:
